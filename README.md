@@ -10,18 +10,10 @@ It's a redesign of [samet.exe](https://github.com/sametexe001)'s UI library.
 local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/DEORA2/aegis-ui/main/AegisUI.lua"), "=AegisUI")()
 ```
 
-To use a local copy while editing the library, and the GitHub copy everywhere else:
+The loader in [`example.luau`](example.luau) does the same with two extras:
 
-```lua
-local function LoadAegis()
-    if isfile and isfile("AegisUI.lua") then
-        local Chunk = loadstring(readfile("AegisUI.lua"), "=AegisUI")
-        if Chunk then return Chunk() end
-    end
-    return loadstring(game:HttpGet("https://raw.githubusercontent.com/DEORA2/aegis-ui/main/AegisUI.lua"), "=AegisUI")()
-end
-local Library = LoadAegis()
-```
+- **A fallback copy.** It saves each good download to `Aegis/AegisUI.cache.lua` and loads that only when GitHub can't be reached.
+- **Testing a change before you push it.** Set `getgenv().AegisUIFile = "MyTest.lua"` (a file in the executor workspace) and run your script; the library loads from that file instead of GitHub. Set it back to `nil` afterwards.
 
 GitHub caches raw files for a few minutes, so a new push can take up to about 5 minutes to show up.
 

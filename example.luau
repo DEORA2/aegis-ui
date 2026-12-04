@@ -1,7 +1,6 @@
 --[[
     Starter for a new Potassium script on the Aegis UI.
-    Loads AegisUI.lua from the executor workspace when it's there, otherwise
-    the published copy on GitHub (DEORA2/aegis-ui). Run with:
+    Loads the Aegis UI library from GitHub (DEORA2/aegis-ui). Run with:
         loadstring(readfile("MyScript.luau"))()
     Rename GAME, the flags ("Main/...") and the global key to suit the script.
     GAME also names the script's folder (Aegis/<GAME>), which holds its
@@ -17,20 +16,40 @@ if AegisEnv.MyScriptLibrary then
     AegisEnv.MyScriptLibrary = nil
 end
 
--- The library: a local AegisUI.lua in the workspace wins (handy while editing
--- it), otherwise the published copy on GitHub
-local AEGIS_URL = "https://raw.githubusercontent.com/DEORA2/aegis-ui/main/AegisUI.lua"
-local function LoadAegis()
-    if isfile and isfile("AegisUI.lua") then
-        local Chunk, CompileError = loadstring(readfile("AegisUI.lua"), "=AegisUI")
-        if Chunk then return Chunk() end
-        warn("[Aegis] local AegisUI.lua did not compile, using GitHub:", CompileError)
+local Library
+do
+    -- Aegis UI always comes from GitHub (DEORA2/aegis-ui). The last good
+    -- download is kept in Aegis/AegisUI.cache.lua and used only when GitHub
+    -- can't be reached. getgenv().AegisUIFile = "<workspace file>" loads that
+    -- file instead, for testing a library change before it's pushed.
+    local Url = "https://raw.githubusercontent.com/DEORA2/aegis-ui/main/AegisUI.lua"
+    local Cache = "Aegis/AegisUI.cache.lua"
+    local Env = (getgenv and getgenv()) or _G
+    local Chunk, Problem
+    if type(Env.AegisUIFile) == "string" and isfile(Env.AegisUIFile) then
+        warn("[Aegis] loading the UI from " .. Env.AegisUIFile .. " (AegisUIFile is set)")
+        Chunk, Problem = loadstring(readfile(Env.AegisUIFile), "=AegisUI")
+    else
+        local Ok, Source = pcall(game.HttpGet, game, Url)
+        if Ok and type(Source) == "string" and #Source > 0 then
+            Chunk, Problem = loadstring(Source, "=AegisUI")
+            if Chunk then
+                pcall(function()
+                    if not isfolder("Aegis") then makefolder("Aegis") end
+                    writefile(Cache, Source)
+                end)
+            end
+        else
+            Problem = Ok and "empty download" or Source
+        end
+        if not Chunk and isfile(Cache) then
+            warn("[Aegis] couldn't load the UI from GitHub (" .. tostring(Problem) .. "), using the cached copy")
+            Chunk, Problem = loadstring(readfile(Cache), "=AegisUI")
+        end
     end
-    local Chunk, CompileError = loadstring(game:HttpGet(AEGIS_URL), "=AegisUI")
-    assert(Chunk, "AegisUI from GitHub did not compile: " .. tostring(CompileError))
-    return Chunk()
+    assert(Chunk, "[Aegis] couldn't load the UI library: " .. tostring(Problem))
+    Library = Chunk()
 end
-local Library = LoadAegis()
 local Flags = Library.Flags
 AegisEnv.MyScriptLibrary = Library
 
