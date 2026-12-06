@@ -1,6 +1,6 @@
 # Aegis UI
 
-A dark, layered Roblox UI library for executor scripts, styled in the **Aegis Midnight** look: a near-black navy window, a sidebar with icon tabs, section cards, pill toggles and a blue-to-violet accent. It also has a watermark, a keybind list, info panels, notifications, search, and themes and configs saved to files.
+A dark, layered Roblox UI library for executor scripts, styled in the **Aegis Midnight** look: a near-black navy window with tight corners, a sidebar with icon tabs, flat section cards, slim switches and a single flat accent colour. It also has a watermark, a keybind list, info panels, notifications, search, and themes and configs saved to files.
 
 It's a redesign of [samet.exe](https://github.com/sametexe001)'s UI library.
 
@@ -31,6 +31,30 @@ Section:Slider({ Name = "Range", Flag = "Main/Range", Min = 0, Max = 200, Defaul
 ```
 
 Apply the theme **before** `Library:Window(...)`. Elements take their colours when they're created.
+
+## How it behaves
+
+- **Moving the window:** drag it by the sidebar or the header. Sliders, buttons and the rest of the pages never move it.
+- **Dropdowns and the keybind mode menu** open on the top layer next to their control. They flip upwards when there's no room below, stay inside the window and scroll if they're long, so no option is ever out of reach.
+- **The mouse:** while the menu is open the cursor is free, even in first-person games, and clicks on the menu don't reach the game. When it closes, the game's mouse settings come back. Set `Library.FreeMouse = false` if your script handles the cursor itself.
+- **Menu key:** RightShift opens and closes the menu (`Library.MenuKeybind`).
+- **Accent:** flat by default. Set `Library.AccentGradient = true` before building the window to blend `Accent` into `Accent 2`.
+
+## Unloading
+
+`Library:Unload()` takes down everything the library loaded and is safe to call twice. In order:
+
+1. Runs your `Library:OnUnload(function() ... end)` callbacks.
+2. Switches off every toggle that's on and releases every keybind, so their callbacks undo what they turned on.
+3. Disconnects every `Library:Connect` connection and cancels every `Library:Thread` loop.
+4. Cleans up everything passed to `Library:Track(thing)`. That can be an Instance, a connection, a Drawing, a thread, a function, or anything with `Destroy`, `Remove` or `Disconnect`.
+5. Destroys the window, popups, overlays and toasts, clears the library's state and removes every global that points at it.
+
+```lua
+Library:Track(workspace.ChildAdded:Connect(OnChild))   -- disconnected on unload
+local Box = Library:Track(Drawing.new("Square"))         -- removed on unload
+Library:OnUnload(function() Camera.FieldOfView = 70 end) -- your own cleanup
+```
 
 ## Files it writes
 

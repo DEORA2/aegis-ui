@@ -53,7 +53,8 @@ end
 local Flags = Library.Flags
 AegisEnv.MyScriptLibrary = Library
 
--- Aegis Midnight: near-black navy, layered surfaces, blue -> violet accent.
+-- Aegis Midnight: near-black navy, layered surfaces, flat blue accent
+-- ("Accent 2" only shows with Library.AccentGradient = true).
 -- Applied before the window is built so every element is created in it.
 local Theme = {
     ["Window Background"]  = Color3.fromRGB(10, 11, 15),
@@ -87,17 +88,12 @@ Library.Folders.Configs = CONFIG_DIR
 Library.Skin.PageIcons.Main = "crosshair"
 Library.Skin.PageIcons.Visuals = "eye"
 
+-- The window frees the mouse while it's open (Library.FreeMouse = false if
+-- the script handles the cursor itself) and is dragged by its sidebar/header
 local Window = Library:Window({
     Name = "AEGIS  //  " .. GAME,
     Subtitle = GAME .. "  ·  premium",
     Size = UDim2.new(0, 900, 0, 640),
-    GradientTitle = {
-        Enabled = true,
-        Start  = Color3.fromRGB(245, 247, 255),
-        Middle = Color3.fromRGB(170, 200, 255),
-        End    = Color3.fromRGB(150, 140, 255),
-        Speed  = 0.35,
-    },
 })
 
 local MainTab = Window:Page({Name = "Main", Columns = 2})
@@ -143,6 +139,14 @@ Status:SetCount("2 rows")
 -- Use Library:Connect (not :Connect) so Unload/reload disconnects it
 Library:Connect(game:GetService("RunService").Heartbeat, function()
     -- per-frame work, gated on Flags["Main/Combat"]
+end)
+
+-- Unload switches every toggle off (so their callbacks undo the feature),
+-- then cleans up everything below. Track anything else the script makes.
+--   Library:Track(Drawing.new("Line"))                 removed on unload
+--   Library:Track(workspace.ChildAdded:Connect(fn))    disconnected on unload
+Library:OnUnload(function()
+    -- put back anything the script changed in the game
 end)
 
 Library:Notification("Loaded " .. GAME, 4)
