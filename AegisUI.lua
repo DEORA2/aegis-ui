@@ -1201,15 +1201,30 @@ local Library do
         return MathFloor(Number * Multiplier) / Multiplier
     end
 
-    -- The holder ignores the GUI inset, so compare against GetMouseLocation
-    -- (Mouse.X / Mouse.Y sit below the top bar and were off by its height).
+    -- Two coordinate spaces (the top bar is the difference, 58 px today):
+    --   * AbsolutePosition / AbsoluteSize are measured from BELOW the top
+    --     bar, even in this holder (which ignores the inset): its own
+    --     AbsolutePosition is (0, -inset).
+    --   * UDim2 offsets inside the holder and GetMouseLocation() are
+    --     measured from the top of the screen.
+    -- Gui -> holder offset: subtract Library:GuiOrigin(); mouse -> Gui
+    -- space: Library:MouseInGui(). Mixing them put popups 58 px too high
+    -- and made clicks miss.
+    Library.GuiOrigin = function(self)
+        return Library.Holder.Instance.AbsolutePosition
+    end
+
+    Library.MouseInGui = function(self)
+        return UserInputService:GetMouseLocation() + Library.Holder.Instance.AbsolutePosition
+    end
+
     Library.IsMouseOverFrame = function(self, Frame)
         if typeof(Frame) ~= "Instance" then
             Frame = Frame and Frame.Instance
         end
         if not Frame then return false end
 
-        local Point = UserInputService:GetMouseLocation()
+        local Point = Library:MouseInGui()
         local AbsolutePosition = Frame.AbsolutePosition
         local AbsoluteSize = Frame.AbsoluteSize
 
@@ -1247,8 +1262,11 @@ local Library do
     -- scrolls inside itself.  Returns X, Y, Height in holder pixels.
     Library.PlacePopup = function(self, Anchor, Width, Wanted, Gap, AlignRight)
         Gap = Gap or 6
+        -- Worked out in Gui space (AbsolutePosition), returned as holder offsets
+        local Origin = Library:GuiOrigin()
         local Screen = Library.Holder.Instance.AbsoluteSize
-        local Low, High = 8, Screen.Y - 8
+        local ScreenLow, ScreenHigh = Origin.Y + 8, Origin.Y + Screen.Y - 8
+        local Low, High = ScreenLow, ScreenHigh
         local Ancestor = Anchor.Parent
         while Ancestor and Ancestor ~= Library.Holder.Instance do
             if Ancestor:GetAttribute("AegisWindow") then
@@ -1266,7 +1284,7 @@ local Library do
         local Need = math.min(Wanted, 96)
         if Below < Need and Above < Need then
             -- No room inside the window: use the whole screen
-            Low, High = 8, Screen.Y - 8
+            Low, High = ScreenLow, ScreenHigh
             Below = High - (Position.Y + Size.Y + Gap)
             Above = (Position.Y - Gap) - Low
         end
@@ -1281,8 +1299,8 @@ local Library do
         end
 
         local X = AlignRight and (Position.X + Size.X - Width) or Position.X
-        X = MathClamp(X, 8, math.max(8, Screen.X - Width - 8))
-        return X, Y, Height
+        X = MathClamp(X, Origin.X + 8, math.max(Origin.X + 8, Origin.X + Screen.X - Width - 8))
+        return X - Origin.X, Y - Origin.Y, Height
     end
 
     -- The nearest ancestor that clips its children (a page column)
@@ -3660,6 +3678,7 @@ local Library do
             local Width = Field.AbsoluteSize.X
             local X, Y, Height = Library:PlacePopup(Field, Width, Wanted, 5)
             local List = Items["OptionHolder"].Instance
+            List.AnchorPoint = Vector2New(0, 0)
             List.Position = UDim2New(0, X, 0, Y)
             List.Size = UDim2New(0, Width, 0, Height)
         end
@@ -4914,6 +4933,7 @@ local Library do
         local function PlaceMenu()
             local Menu = Items["KeybindWindow"]["Outline"].Instance
             local X, Y, Height = Library:PlacePopup(Items["KeyButton"].Instance, Menu.AbsoluteSize.X, 3 * 24 + 8, 5, true)
+            Menu.AnchorPoint = Vector2New(0, 0)
             Menu.Position = UDim2New(0, X, 0, Y)
         end
 
@@ -6501,9 +6521,7 @@ local Library do
             PlayerStatusModeDropdownItems["Dropdown"].Instance.Position = UDim2New(1, -15, 1, -16)
             PlayerStatusModeDropdownItems["Dropdown"].Instance.Size = UDim2New(0, 230, 0, 54)
             PlayerStatusModeDropdownItems["Dropdown"].Instance.AnchorPoint = Vector2New(1, 1)
-            -- Open upward: the list sits at the bottom of the card
-            PlayerStatusModeDropdownItems["OptionHolder"].Instance.AnchorPoint = Vector2New(0, 1)
-            PlayerStatusModeDropdownItems["OptionHolder"].Instance.Position = UDim2New(0, 0, 0, -4)
+            -- The list opens upward by itself here (no room below the card)
 
             -- Aegis card look
             local Card = Items["Playerlist"].Instance
