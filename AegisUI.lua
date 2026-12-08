@@ -1398,17 +1398,32 @@ local Library do
                 end
             elseif Kind == "function" then
                 Thing()
-            elseif Kind == "table" or Kind == "userdata" then
-                if Thing.Connection and typeof(Thing.Connection) == "RBXScriptConnection" then
-                    Thing.Connection:Disconnect()
-                elseif type(Thing.Destroy) == "function" then
+            else
+                -- Tables, userdata and executor objects. Potassium's Drawing
+                -- objects are typeof "DrawingObject" and throw on a missing
+                -- field, so every field is read on its own.
+                local function Field(Name)
+                    local Ok, Value = pcall(function() return Thing[Name] end)
+                    if Ok then return Value end
+                    return nil
+                end
+                local Connection = Field("Connection")
+                local Owned = Field("Instance")
+                if Kind ~= "table" then
+                    -- Drawings: hide first, removal alone isn't reflected
+                    -- in their properties and isn't guaranteed to repaint
+                    pcall(function() Thing.Visible = false end)
+                end
+                if typeof(Connection) == "RBXScriptConnection" then
+                    Connection:Disconnect()
+                elseif type(Field("Destroy")) == "function" then
                     Thing:Destroy()
-                elseif type(Thing.Remove) == "function" then
+                elseif type(Field("Remove")) == "function" then
                     Thing:Remove()
-                elseif type(Thing.Disconnect) == "function" then
+                elseif type(Field("Disconnect")) == "function" then
                     Thing:Disconnect()
-                elseif Thing.Instance and typeof(Thing.Instance) == "Instance" then
-                    Thing.Instance:Destroy()
+                elseif typeof(Owned) == "Instance" then
+                    Owned:Destroy()
                 end
             end
         end)
@@ -6016,18 +6031,48 @@ local Library do
             })
         end
 
-        -- Free the cursor while the menu is open, every frame and after the
-        -- game's own camera code (first-person games re-lock it each frame),
-        -- then put back what the game had when the menu closes or unloads.
+        -- Free the cursor while the menu is open, then hand the game back the
+        -- cursor it wants when the menu closes or unloads.
         -- Library.FreeMouse = false leaves the cursor to the script.
+        --
+        -- Many first-person games re-lock the cursor every frame from their
+        -- own RenderStepped connections, and those run after any
+        -- BindToRenderStep step. (Counter Blox sets LockCenter and hides the
+        -- icon each frame, so the menu got an invisible cursor and a turning
+        -- camera.) So while the menu is open, writes from game scripts to
+        -- MouseBehavior / MouseIconEnabled are held back, and the last one
+        -- is replayed when the menu closes. The render step still frees the
+        -- cursor every frame for anything the hook doesn't see.
         do
             local Saved
+            local Holding = false      -- game writes are held back
+            local Held = { }           -- last value the game asked for, per property
+            local MouseKeys = { MouseBehavior = true, MouseIconEnabled = true }
             local StepName = "AegisUIMouse_" .. HttpService:GenerateGUID(false)
 
+            -- Left in place on unload (Holding = false makes it a pass-through):
+            -- putting __newindex back would also remove hooks installed after it
+            if hookmetamethod and checkcaller and newcclosure then
+                pcall(function()
+                    local OldNewIndex
+                    OldNewIndex = hookmetamethod(game, "__newindex", newcclosure(function(Self, Key, Value)
+                        if Holding and MouseKeys[Key] and Self == UserInputService and not checkcaller() then
+                            Held[Key] = Value
+                            return
+                        end
+                        return OldNewIndex(Self, Key, Value)
+                    end))
+                end)
+            end
+
             local function Restore()
+                Holding = false
                 if not Saved then return end
-                local Behavior, Icon = Saved.Behavior, Saved.Icon
+                local Behavior, Icon = Held.MouseBehavior, Held.MouseIconEnabled
+                if Behavior == nil then Behavior = Saved.Behavior end
+                if Icon == nil then Icon = Saved.Icon end
                 Saved = nil
+                table.clear(Held)
                 pcall(function()
                     if UserInputService.MouseBehavior == Enum.MouseBehavior.Default then
                         UserInputService.MouseBehavior = Behavior
@@ -6047,6 +6092,7 @@ local Library do
                     if not Saved then
                         Saved = { Behavior = UserInputService.MouseBehavior, Icon = UserInputService.MouseIconEnabled }
                     end
+                    Holding = true
                     if UserInputService.MouseBehavior ~= Enum.MouseBehavior.Default then
                         UserInputService.MouseBehavior = Enum.MouseBehavior.Default
                     end
