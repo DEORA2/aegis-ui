@@ -37,6 +37,7 @@ Apply the theme **before** `Library:Window(...)`. Elements take their colours wh
 - **Moving the window:** drag it by the sidebar or the header. Sliders, buttons and the rest of the pages never move it.
 - **Dropdowns and the keybind mode menu** open on the top layer next to their control. They flip upwards when there's no room below, stay inside the window and scroll if they're long, so no option is ever out of reach.
 - **The mouse:** while the menu is open the cursor is free, even in first-person games, and clicks on the menu don't reach the game. When it closes, the game's mouse settings come back. Set `Library.FreeMouse = false` if your script handles the cursor itself.
+- **Overlay positions:** the watermark, the keybind list and every info panel can be dragged, and where they sit is saved in configs as `Overlay/Watermark`, `Overlay/Keybinds` and `Overlay/Panel/<Name>`. A config without them (older configs) puts them back at their default spots. Pass `SavePosition = false` to `Library:InfoPanel` to opt a panel out, and call `Library:SavePosition(frame, "Name")` for your own draggable overlays.
 - **Menu key:** RightShift opens and closes the menu (`Library.MenuKeybind`).
 - **Accent:** flat by default. Set `Library.AccentGradient = true` before building the window to blend `Accent` into `Accent 2`.
 

@@ -1882,6 +1882,64 @@ local Library do
         end
     end
 
+    -- Overlays (watermark, keybind list, info panels) remember where they
+    -- were dragged: each one's position is a setting, "Overlay/<Name>",
+    -- saved in configs. Being a "Tab/Name" setting, a config that doesn't
+    -- mention it (older configs) puts the overlay back at its default spot.
+    -- Stored as { XScale, XOffset, YScale, YOffset }.
+    Library.PositionNames = { }
+    Library.SavePosition = function(self, Gui, Name)
+        local Instance = typeof(Gui) == "Instance" and Gui or (Gui and Gui.Instance)
+        if not Instance then return nil end
+        local Base = "Overlay/" .. tostring(Name or "Panel")
+        local Count = (Library.PositionNames[Base] or 0) + 1
+        Library.PositionNames[Base] = Count
+        local Flag = Count == 1 and Base or (Base .. " " .. Count)
+
+        local function Pack(Position)
+            return { Position.X.Scale, Position.X.Offset, Position.Y.Scale, Position.Y.Offset }
+        end
+        local function Valid(Value)
+            if type(Value) ~= "table" then return false end
+            for Index = 1, 4 do
+                local Number = Value[Index]
+                if type(Number) ~= "number" or Number ~= Number or math.abs(Number) > 1e5 then return false end
+            end
+            return true
+        end
+        -- A position saved on a bigger screen could land off this one
+        local function KeepOnScreen()
+            local Screen = Library.Holder.Instance.AbsoluteSize
+            local Size, Anchor, Position = Instance.AbsoluteSize, Instance.AnchorPoint, Instance.Position
+            if Screen.X <= 0 or Screen.Y <= 0 then return end
+            local Left = Position.X.Scale * Screen.X + Position.X.Offset - Anchor.X * Size.X
+            local Top = Position.Y.Scale * Screen.Y + Position.Y.Offset - Anchor.Y * Size.Y
+            local ClampedLeft = MathClamp(Left, 40 - Size.X, Screen.X - 40)
+            local ClampedTop = MathClamp(Top, 0, Screen.Y - 30)
+            if ClampedLeft ~= Left or ClampedTop ~= Top then
+                Instance.Position = UDim2New(Position.X.Scale, Position.X.Offset + (ClampedLeft - Left),
+                    Position.Y.Scale, Position.Y.Offset + (ClampedTop - Top))
+            end
+        end
+
+        -- The flag holds the default before the setter is registered, so
+        -- the default recorded for config loads is where it starts
+        Library.Flags[Flag] = Pack(Instance.Position)
+        Library.SetFlags[Flag] = function(Value)
+            if not Valid(Value) then return end
+            Instance.Position = UDim2New(Value[1], Value[2], Value[3], Value[4])
+            task.defer(function()
+                pcall(KeepOnScreen)
+                Library.Flags[Flag] = Pack(Instance.Position)
+            end)
+            Library.Flags[Flag] = Pack(Instance.Position)
+        end
+        Library:Connect(Instance:GetPropertyChangedSignal("Position"), function()
+            Library.Flags[Flag] = Pack(Instance.Position)
+        end)
+        return Flag
+    end
+
     Library.Watermark = function(self, Text, Icon)
         local Watermark = { }
 
@@ -1901,6 +1959,7 @@ local Library do
             Skin.Stroke(Items["Watermark"].Instance, "Border")
 
             Items["Watermark"]:MakeDraggable()
+            Library:SavePosition(Items["Watermark"], "Watermark")
 
             -- First TextLabel child on purpose: scripts look it up to update it
             Items["Text"] = Instances:Create("TextLabel", {
@@ -1977,6 +2036,7 @@ local Library do
             Skin.Stroke(Items["KeybindListOutline"].Instance, "Border")
 
             Items["KeybindListOutline"]:MakeDraggable()
+            Library:SavePosition(Items["KeybindListOutline"], "Keybinds")
 
             -- Kept for compatibility with code that pokes at Inline
             Items["Inline"] = Instances:Create("Frame", {
@@ -2225,6 +2285,9 @@ local Library do
         Skin.Corner(Items.Outline.Instance, 6)
         Skin.Stroke(Items.Outline.Instance, "Border")
         Items.Outline:MakeDraggable()
+        if Data.SavePosition ~= false then
+            Library:SavePosition(Items.Outline, "Panel/" .. tostring(Data.Name or "Panel"))
+        end
 
         Items.Inline = Instances:Create("Frame", {
             Parent = Items.Outline.Instance,
